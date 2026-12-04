@@ -1,6 +1,7 @@
-"""Diffusion and energy-based image generators used by the API (Assignment 4, Part 1).
+"""Image generators used by the API.
 
-Both models are trained on CIFAR-10 (3x32x32 colour images scaled to [-1, 1])."""
+* Diffusion and energy-based models (Assignment 4): trained on CIFAR-10, 3x32x32 colour images in [-1, 1].
+* GAN (Assignment 3): trained on MNIST, 1x28x28 grayscale digits in [-1, 1]."""
 import io
 import threading
 from pathlib import Path
@@ -13,6 +14,7 @@ from torchvision.utils import make_grid
 
 from app.diffusion_model import Diffusion, UNet
 from app.ebm_model import EnergyCNN, langevin_sample
+from app.gan_model import LATENT_DIM, Generator
 
 IMAGE_SIZE = 32
 SHAPE = (3, IMAGE_SIZE, IMAGE_SIZE)
@@ -20,6 +22,7 @@ DIFFUSION_STEPS = 200
 
 DIFFUSION_WEIGHTS = Path(__file__).parent / "diffusion_cifar10.pt"
 EBM_WEIGHTS = Path(__file__).parent / "ebm_cifar10.pt"
+GAN_WEIGHTS = Path(__file__).parent / "gan_mnist.pt"
 
 # Training-time preprocessing (shared by train_diffusion.py and train_ebm.py):
 # CIFAR-10 images (already 32x32) scaled from [0, 1] to [-1, 1].
@@ -30,6 +33,9 @@ TRANSFORM = transforms.Compose(
         transforms.Normalize((0.5, 0.5, 0.5), (0.5, 0.5, 0.5)),
     ]
 )
+# GAN training preprocessing (train_gan.py): MNIST digits (28x28) scaled from [0, 1] to [-1, 1]
+# to match the generator's Tanh output.
+GAN_TRANSFORM = transforms.Compose([transforms.ToTensor(), transforms.Normalize((0.5,), (0.5,))])
 # Random horizontal flips give the models twice as many distinct training images.
 TRAIN_TRANSFORM = transforms.Compose([transforms.RandomHorizontalFlip(), TRANSFORM])
 
@@ -82,3 +88,20 @@ class EBMGenerator:
         with self._lock:
             images = langevin_sample(self.model, start, steps=steps, generator=g)
         return to_png_bytes(images)
+
+
+class GANGenerator:
+    """Generates MNIST-style handwritten digits with the trained GAN generator."""
+
+    def __init__(self, weights_path: Path = GAN_WEIGHTS):
+        weights_path = Path(weights_path)
+        self.model = Generator()
+        self.available = weights_path.exists()
+        if self.available:
+            self.model.load_state_dict(torch.load(weights_path, map_location="cpu"))
+        self.model.eval()
+
+    @torch.no_grad()
+    def generate(self, num_images: int = 4, seed: Optional[int] = None) -> bytes:
+        z = torch.randn(num_images, LATENT_DIM, generator=_generator(seed))
+        return to_png_bytes(self.model(z))

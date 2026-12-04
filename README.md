@@ -8,6 +8,8 @@ A FastAPI project with:
 
 - **CNN image classifier** (`/classify_image`) — added for Assignment 2, a
   PyTorch CNN trained on CIFAR10 (images resized to 64x64)
+- **GAN digit generator** (`/generate_gan`) — added for Assignment 3, a small
+  convolutional GAN trained on MNIST (28x28 grayscale digits)
 - **Diffusion image generator** (`/generate_diffusion`) and **energy-based image
   generator** (`/generate_ebm`) — added for Assignment 4, both trained on CIFAR-10
   (32x32 colour images)
@@ -18,6 +20,7 @@ A FastAPI project with:
 uv sync
 uv run python -m spacy download en_core_web_md
 uv run python train_cnn.py        # trains the CNN, saves app/cnn_cifar10.pt
+uv run python train_gan.py        # saves app/gan_mnist.pt        (20 epochs)
 uv run python train_diffusion.py  # saves app/diffusion_cifar10.pt (20 epochs)
 uv run python train_ebm.py        # saves app/ebm_cifar10.pt      (5 epochs, slower)
 uv run fastapi dev app/main.py
@@ -104,6 +107,21 @@ weights (`app/cnn_cifar10.pt`) have not been created yet.
 **CNN architecture** (`app/cnn_model.py`): input 3x64x64 → Conv(16, 3x3, s1, p1)
 → ReLU → MaxPool(2, s2) → Conv(32, 3x3, s1, p1) → ReLU → MaxPool(2, s2) →
 Flatten (8192) → Linear(100) → ReLU → Linear(10).
+
+### `POST /generate_gan?num_images=4&seed=0`
+
+Returns a PNG grid of generated handwritten digits. `num_images` is 1 to 16; `seed` is
+optional and makes the result reproducible.
+
+```bash
+curl -X POST "http://127.0.0.1:8000/generate_gan?num_images=8" -o digits.png
+```
+
+**GAN architecture** (`app/gan_model.py`): the generator maps a 100-d noise vector →
+Linear(7x7x128) → reshape → ConvTranspose(128→64, k4, s2, p1) → BatchNorm → ReLU →
+ConvTranspose(64→1, k4, s2, p1) → Tanh (28x28). The discriminator maps a 1x28x28 image →
+Conv(1→64, k4, s2, p1) → LeakyReLU(0.2) → Conv(64→128, k4, s2, p1) → BatchNorm →
+LeakyReLU(0.2) → Flatten → Linear(1) → Sigmoid. Returns `503` if `app/gan_mnist.pt` is missing.
 
 ### `POST /generate_diffusion?num_images=4&seed=0`
 
