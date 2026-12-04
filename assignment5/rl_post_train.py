@@ -55,7 +55,11 @@ RESP_LEN = len(PREFIX) + MIDDLE_LEN + len(SUFFIX)  # 24
 PROMPT_LEN = 4                                      # PROMPT_LEN + RESP_LEN <= SEQ_LEN - 1 + 1
 assert PROMPT_LEN + RESP_LEN <= SEQ_LEN
 
-GUTENBERG_URL = "https://www.gutenberg.org/cache/epub/1184/pg1184.txt"
+GUTENBERG_URLS = [
+    "https://www.gutenberg.org/cache/epub/1184/pg1184.txt",
+    "https://www.gutenberg.org/ebooks/1184.txt.utf-8",
+    "https://www.gutenberg.org/files/1184/1184-0.txt",
+]
 N_REAL_WORDS = VOCAB_SIZE  # set in main(); equals VOCAB_SIZE for the full novel
 
 
@@ -118,8 +122,18 @@ def load_text(corpus_path):
     if corpus_path is None:
         corpus_path = "monte_cristo.txt"
         if not os.path.exists(corpus_path):
-            with urllib.request.urlopen(GUTENBERG_URL, timeout=60) as resp:
-                raw = resp.read().decode("utf-8")
+            raw = None
+            for url in GUTENBERG_URLS:  # Gutenberg sometimes returns 503, so try several URLs
+                try:
+                    req = urllib.request.Request(url, headers={"User-Agent": "Mozilla/5.0"})
+                    with urllib.request.urlopen(req, timeout=60) as resp:
+                        raw = resp.read().decode("utf-8")
+                    break
+                except Exception as exc:
+                    print(f"download failed for {url}: {exc}")
+            if raw is None:
+                raise SystemExit("Could not download the novel. Save it as monte_cristo.txt "
+                                 "(https://www.gutenberg.org/ebooks/1184) and run again.")
             with open(corpus_path, "w", encoding="utf-8") as fh:
                 fh.write(raw)
     with open(corpus_path, "r", encoding="utf-8") as fh:
